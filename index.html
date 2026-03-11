@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>simple calculator ·</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Roboto, system-ui, sans-serif;
+        }
+        body {
+            background: linear-gradient(145deg, #2b3a4a 0%, #1d2a35 100%);
+            min-height: 100vh;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .calculator {
+            width: 340px;
+            background: #1e2a36;
+            border-radius: 2rem;
+            padding: 1.5rem 1.2rem 1.8rem;
+            box-shadow: 0 20px 30px rgba(0,0,0,0.6), inset 2px 2px 5px rgba(255,255,255,0.05);
+            border: 1px solid #3f4f5e;
+        }
+        .display {
+            background: #c3d0d9;
+            border-radius: 1.2rem;
+            padding: 0.8rem 1.2rem;
+            margin-bottom: 1.8rem;
+            text-align: right;
+            font-size: 2.8rem;
+            font-weight: 500;
+            font-family: 'Courier New', monospace;
+            color: #0b1a24;
+            box-shadow: inset 0 4px 8px rgba(0,0,0,0.3), 0 2px 2px rgba(255,255,255,0.2);
+            border: 1px solid #7a8b9c;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            min-height: 5rem;
+        }
+        .button-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.75rem;
+        }
+        button {
+            background: #2f3f4e;
+            border: none;
+            border-radius: 1.5rem;
+            padding: 1rem 0.2rem;
+            font-size: 1.7rem;
+            font-weight: 600;
+            color: #eef5fa;
+            box-shadow: 0 6px 0 #0f1a22, 0 8px 12px rgba(0,0,0,0.4);
+            cursor: pointer;
+            transition: all 0.06s ease;
+            border: 1px solid #4b6375;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        button:active {
+            transform: translateY(5px);
+            box-shadow: 0 2px 0 #0f1a22, 0 5px 10px rgba(0,0,0,0.4);
+        }
+        button.operator {
+            background: #3e566b;
+            color: #ffde9e;
+            font-size: 2rem;
+            border-color: #6b8ba3;
+        }
+        button.clear {
+            background: #5f4c3b;
+            color: #fcd9b8;
+            border-color: #8f7a64;
+        }
+        button.equals {
+            background: #3e6b5e;
+            color: #ffffff;
+            border-color: #5b9482;
+        }
+        button.dummy {
+            background: transparent;
+            box-shadow: none;
+            border: none;
+            pointer-events: none;
+            opacity: 0;
+            cursor: default;
+            transform: none;
+        }
+        /* small screen adjustment */
+        @media (max-width: 380px) {
+            .calculator { width: 300px; }
+            button { font-size: 1.5rem; padding: 0.8rem 0; }
+        }
+        footer {
+            text-align: center;
+            color: #9ab3c9;
+            margin-top: 1rem;
+            font-size: 0.8rem;
+            letter-spacing: 0.5px;
+        }
+    </style>
+</head>
+<body>
+<div class="calculator">
+    <div class="display" id="display">0</div>
+    <div class="button-grid">
+        <!-- row 1 -->
+        <button data-action="number" data-value="7">7</button>
+        <button data-action="number" data-value="8">8</button>
+        <button data-action="number" data-value="9">9</button>
+        <button data-action="operator" data-value="/" class="operator">÷</button>
+
+        <!-- row 2 -->
+        <button data-action="number" data-value="4">4</button>
+        <button data-action="number" data-value="5">5</button>
+        <button data-action="number" data-value="6">6</button>
+        <button data-action="operator" data-value="*" class="operator">×</button>
+
+        <!-- row 3 -->
+        <button data-action="number" data-value="1">1</button>
+        <button data-action="number" data-value="2">2</button>
+        <button data-action="number" data-value="3">3</button>
+        <button data-action="operator" data-value="-" class="operator">−</button>
+
+        <!-- row 4 -->
+        <button data-action="clear" class="clear">C</button>
+        <button data-action="number" data-value="0">0</button>
+        <button data-action="decimal" class="operator">.</button>
+        <button data-action="operator" data-value="+" class="operator">+</button>
+
+        <!-- row 5: equals + three dummy invisible buttons to keep 4-column grid -->
+        <button data-action="equals" class="equals">=</button>
+        <button class="dummy" disabled aria-hidden="true"></button>
+        <button class="dummy" disabled aria-hidden="true"></button>
+        <button class="dummy" disabled aria-hidden="true"></button>
+    </div>
+    <footer>simple · js calculator</footer>
+</div>
+
+<script>
+    (function() {
+        // ----- state -----
+        let currentOperand = '0';          // string shown in display
+        let previousOperand = null;         // stored left operand
+        let operation = null;               // '+', '-', '*', '/'
+        let resetScreen = false;            // next digit should overwrite current
+
+        const displayEl = document.getElementById('display');
+
+        // ----- helper: update display -----
+        function updateDisplay() {
+            displayEl.textContent = currentOperand;
+        }
+
+        // ----- helper: error state -----
+        function setError() {
+            currentOperand = 'Error';
+            previousOperand = null;
+            operation = null;
+            resetScreen = true;
+            updateDisplay();
+        }
+
+        // ----- core compute function (no eval) -----
+        function compute(prev, curr, op) {
+            const a = parseFloat(prev);
+            const b = parseFloat(curr);
+            if (isNaN(a) || isNaN(b)) return 'Error';
+
+            switch (op) {
+                case '+': return (a + b).toString();
+                case '-': return (a - b).toString();
+                case '*': return (a * b).toString();
+                case '/':
+                    if (b === 0) return 'Error';
+                    return (a / b).toString();
+                default: return 'Error';
+            }
+        }
+
+        // ----- handle number input -----
+        function handleNumber(value) {
+            // if error displayed, block number input (only clear works)
+            if (currentOperand === 'Error') return;
+
+            if (resetScreen) {
+                currentOperand = value;           // start fresh
+                resetScreen = false;
+            } else {
+                // avoid extremely long strings (keep it reasonable)
+                if (currentOperand.replace('.','').length >= 12) return;
+                currentOperand = currentOperand === '0' ? value : currentOperand + value;
+            }
+            updateDisplay();
+        }
+
+        // ----- handle decimal point -----
+        function handleDecimal() {
+            if (currentOperand === 'Error') return;
+
+            if (resetScreen) {
+                currentOperand = '0.';            // fresh start with decimal
+                resetScreen = false;
+            } else {
+                // prevent multiple decimals
+                if (currentOperand.includes('.')) return;
+                currentOperand += '.';
+            }
+            updateDisplay();
+        }
+
+        // ----- handle operator (+, -, *, /) -----
+        function handleOperator(op) {
+            if (currentOperand === 'Error') return;
+
+            // if we already have a pending operation, compute it first (chained operation)
+            if (previousOperand !== null && operation !== null) {
+                const result = compute(previousOperand, currentOperand, operation);
+                if (result === 'Error') {
+                    setError();
+                    return;
+                }
+                // result becomes the new previous operand, and we set new operation
+                previousOperand = result;
+                currentOperand = result;          // show result immediately
+                operation = op;
+                resetScreen = true;
+                updateDisplay();
+            } else {
+                // first operator: store current as previous, clear for next number
+                previousOperand = currentOperand;
+                operation = op;
+                resetScreen = true;
+            }
+        }
+
+        // ----- handle equals -----
+        function handleEquals() {
+            if (currentOperand === 'Error') return;
+
+            // need both operands and an operator
+            if (previousOperand === null || operation === null) return;
+
+            const result = compute(previousOperand, currentOperand, operation);
+            if (result === 'Error') {
+                setError();
+                return;
+            }
+
+            // successful calculation
+            currentOperand = result;
+            previousOperand = null;    // reset stored values
+            operation = null;
+            resetScreen = true;         // next digit starts fresh
+            updateDisplay();
+        }
+
+        // ----- clear everything -----
+        function handleClear() {
+            currentOperand = '0';
+            previousOperand = null;
+            operation = null;
+            resetScreen = false;
+            updateDisplay();
+        }
+
+        // ----- attach event listeners to buttons -----
+        const buttons = document.querySelectorAll('button');
+        buttons.forEach(btn => {
+            // skip dummy buttons (they have no data-action and are already disabled)
+            const action = btn.dataset.action;
+            if (!action && btn.classList.contains('dummy')) return;
+
+            btn.addEventListener('click', () => {
+                // prevent any accidental click on dummy (just in case)
+                if (btn.classList.contains('dummy')) return;
+
+                // handle based on data-action
+                if (action === 'number') {
+                    const value = btn.dataset.value;
+                    if (value !== undefined) handleNumber(value);
+                }
+                else if (action === 'decimal') {
+                    handleDecimal();
+                }
+                else if (action === 'operator') {
+                    const op = btn.dataset.value;
+                    if (op) handleOperator(op);
+                }
+                else if (action === 'equals') {
+                    handleEquals();
+                }
+                else if (action === 'clear') {
+                    handleClear();
+                }
+                // optional: if any button without action (should not exist) ignore
+            });
+        });
+
+        // ----- initial display -----
+        updateDisplay();
+
+        // optional: keyboard support (extra, but nice)
+        window.addEventListener('keydown', (e) => {
+            const key = e.key;
+            // prevent page scrolling on spacebar
+            if (key === ' ') e.preventDefault();
+
+            // numbers
+            if (/^[0-9]$/.test(key)) {
+                handleNumber(key);
+            }
+            // decimal
+            else if (key === '.') {
+                handleDecimal();
+            }
+            // operators (map * and /)
+            else if (key === '+' || key === '-' || key === '*' || key === '/') {
+                // map keyboard * and / to our internal symbols
+                let op = key;
+                if (key === '*') op = '*';
+                if (key === '/') op = '/';
+                handleOperator(op);
+            }
+            // enter or = for equals
+            else if (key === 'Enter' || key === '=') {
+                e.preventDefault();  // avoid any form submission
+                handleEquals();
+            }
+            // escape or c for clear
+            else if (key === 'Escape' || key === 'c' || key === 'C') {
+                handleClear();
+            }
+            // backspace not implemented to keep minimal, but could be added
+        });
+
+    })();
+</script>
+</body>
+</html>
